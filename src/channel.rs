@@ -3,7 +3,9 @@
 use nalgebra::DMatrix;
 use serde::{Deserialize, Serialize};
 
-use crate::entropy::shannon_entropy;
+use crate::entropy::{is_distribution, shannon_entropy, SUM_TOLERANCE};
+
+const MAX_ITERATIONS: usize = 100_000;
 
 /// A discrete memoryless channel defined by a transition matrix.
 /// channel_matrix[y][x] = P(Y=y | X=x), i.e., columns sum to 1.
@@ -17,13 +19,16 @@ impl DiscreteMemorylessChannel {
     /// Create a new DMC. Validates column-stochastic property.
     pub fn new(transition: DMatrix<f64>) -> Result<Self, String> {
         // Check non-negative
-        if transition.iter().any(|&v| v < 0.0) {
-            return Err("Transition probabilities must be non-negative".into());
+        if transition.is_empty() {
+            return Err("Transition matrix is empty".into());
+        }
+        if transition.iter().any(|&v| !(v.is_finite() && v >= 0.0)) {
+            return Err("Transition probabilities must be finite and non-negative".into());
         }
         // Check columns sum to ~1
         for j in 0..transition.ncols() {
             let col_sum: f64 = transition.column(j).iter().sum();
-            if (col_sum - 1.0).abs() > 1e-9 {
+            if (col_sum - 1.0).abs() > SUM_TOLERANCE {
                 return Err(format!("Column {} sums to {}, expected 1.0", j, col_sum));
             }
         }
@@ -31,7 +36,20 @@ impl DiscreteMemorylessChannel {
     }
 
     /// Compute mutual information I(X;Y) for input distribution p_x.
+    fn is_valid(&self) -> bool {
+        let t = &self.transition;
+        !t.is_empty()
+            && t.column_iter()
+                .all(|c| is_distribution(c.iter().copied()))
+    }
+
     pub fn mutual_info_for_input(&self, p_x: &[f64]) -> f64 {
+        if !self.is_valid()
+            || p_x.len() != self.transition.ncols()
+            || !is_distribution(p_x.iter().copied())
+        {
+            return f64::NAN;
+        }
         let n_outputs = self.transition.nrows();
         let n_inputs = self.transition.ncols();
 
@@ -59,13 +77,19 @@ impl DiscreteMemorylessChannel {
         h_y - h_y_given_x
     }
 
-    /// Compute channel capacity using the Blahut-Arimoto algorithm.
-    /// Returns (capacity, optimal input distribution).
+    /// Blahut-Arimoto. Stops once the capacity is bracketed to within
+    /// `tolerance` bits, or after `max_iterations` (at most 100 000). Returns
+    /// the mutual information of the last input distribution, which is never
+    /// above the capacity; if the iterations ran out it may be well below it.
+    /// `(NaN, [])` if the matrix is not column-stochastic.
     pub fn capacity(&self, max_iterations: usize, tolerance: f64) -> (f64, Vec<f64>) {
+        if !self.is_valid() {
+            return (f64::NAN, Vec::new());
+        }
         let n = self.transition.ncols();
         let mut q = vec![1.0 / n as f64; n]; // uniform initial
 
-        for _ in 0..max_iterations {
+        for _ in 0..max_iterations.min(MAX_ITERATIONS) {
             // Compute output distribution
             let mut p_y = vec![0.0; self.transition.nrows()];
             for y in 0..self.transition.nrows() {
@@ -87,6 +111,7 @@ impl DiscreteMemorylessChannel {
             }
 
             // Update q
+            // q's mutual information and the largest log2 c bracket the capacity.
             let c_sum: f64 = c.iter().zip(q.iter()).map(|(&ci, &qi)| ci * qi).sum();
             let q_new: Vec<f64> = c
                 .iter()
@@ -95,16 +120,12 @@ impl DiscreteMemorylessChannel {
                 .collect();
 
             // Check convergence
-            let delta: f64 = q_new
-                .iter()
-                .zip(q.iter())
-                .map(|(&a, &b)| (a - b).abs())
-                .fold(0.0_f64, f64::max);
-
-            q = q_new;
-            if delta < tolerance {
+            let upper = c.iter().fold(0.0_f64, |m, &v| m.max(v)).log2();
+            let lower: f64 = c.iter().zip(&q).map(|(&ci, &qi)| qi * ci.log2()).sum();
+            if upper - lower < tolerance {
                 break;
             }
+            q = q_new;
         }
 
         let capacity = self.mutual_info_for_input(&q);
@@ -183,7 +204,7 @@ mod tests {
         // Capacity should be in [0, 1] for crossover in [0, 0.5]
         for p in [0.0, 0.1, 0.2, 0.3, 0.4, 0.5] {
             let c = bsc_capacity(p);
-            assert!(c >= -1e-10 && c <= 1.0 + 1e-10, "p={}: c={}", p, c);
+            assert!((-1e-10..=1.0 + 1e-10).contains(&c), "p={}: c={}", p, c);
         }
     }
 

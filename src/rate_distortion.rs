@@ -14,6 +14,10 @@ pub struct DistortionMatrix {
 /// Compute the rate-distortion function R(D) using the Blahut algorithm.
 /// This is a simplified implementation for a Bernoulli source with Hamming distortion.
 pub fn rate_distortion_bernoulli(source_prob: f64, max_distortion: f64) -> f64 {
+    if !(0.0..=1.0).contains(&source_prob) || max_distortion.is_nan()
+        || max_distortion < 0.0 {
+        return f64::NAN;
+    }
     // For a Bernoulli(p) source with Hamming distortion:
     // R(D) = H(p) - H(D) for 0 ≤ D ≤ min(p, 1-p)
     // R(D) = 0 for D ≥ min(p, 1-p)
@@ -40,12 +44,18 @@ fn binary_entropy_safe(p: f64) -> f64 {
 /// with mean-squared error distortion.
 /// D(R) = σ² * 2^(-2R)
 pub fn distortion_rate_gaussian(variance: f64, rate: f64) -> f64 {
+    if variance.is_nan() || rate.is_nan() || variance < 0.0 || rate < 0.0 {
+        return f64::NAN;
+    }
     variance * 2.0_f64.powf(-2.0 * rate)
 }
 
 /// Rate-distortion function for a Gaussian source with MSE distortion.
 /// R(D) = 0.5 * log₂(σ²/D) for D < σ², 0 otherwise.
 pub fn rate_distortion_gaussian(variance: f64, distortion: f64) -> f64 {
+    if variance.is_nan() || distortion.is_nan() || variance < 0.0 || distortion < 0.0 {
+        return f64::NAN;
+    }
     if distortion >= variance {
         return 0.0;
     }
@@ -68,7 +78,11 @@ pub fn rate_distortion_curve_bernoulli(
     source_prob: f64,
     distortion_levels: &[f64],
 ) -> Vec<RateDistortionResult> {
-    let h_source = binary_entropy_safe(source_prob);
+    let h_source = if (0.0..=1.0).contains(&source_prob) {
+        binary_entropy_safe(source_prob)
+    } else {
+        f64::NAN
+    };
     distortion_levels
         .iter()
         .map(|&d| RateDistortionResult {

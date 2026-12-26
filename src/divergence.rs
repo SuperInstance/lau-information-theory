@@ -3,10 +3,17 @@
 use nalgebra::DMatrix;
 use serde::{Deserialize, Serialize};
 
+use crate::entropy::is_distribution;
+
 /// Compute KL divergence D_KL(P || Q) = Σ p(x) log₂(p(x)/q(x)).
 /// Returns infinity if P assigns mass where Q has zero mass.
 pub fn kl_divergence(p: &[f64], q: &[f64]) -> f64 {
-    assert_eq!(p.len(), q.len(), "Distributions must have same length");
+    if p.len() != q.len()
+        || !is_distribution(p.iter().copied())
+        || !is_distribution(q.iter().copied())
+    {
+        return f64::NAN;
+    }
     let mut div = 0.0;
     for (&pi, &qi) in p.iter().zip(q.iter()) {
         if pi > 0.0 {
@@ -22,14 +29,28 @@ pub fn kl_divergence(p: &[f64], q: &[f64]) -> f64 {
 /// Compute Jensen-Shannon divergence JSD(P, Q) = 0.5 * D_KL(P||M) + 0.5 * D_KL(Q||M)
 /// where M = 0.5*(P+Q). Always finite and symmetric.
 pub fn js_divergence(p: &[f64], q: &[f64]) -> f64 {
-    assert_eq!(p.len(), q.len());
-    let m: Vec<f64> = p.iter().zip(q.iter()).map(|(&pi, &qi)| 0.5 * (pi + qi)).collect();
+    if p.len() != q.len()
+        || !is_distribution(p.iter().copied())
+        || !is_distribution(q.iter().copied())
+    {
+        return f64::NAN;
+    }
+    let m: Vec<f64> = p
+        .iter()
+        .zip(q.iter())
+        .map(|(&pi, &qi)| 0.5 * (pi + qi))
+        .collect();
     0.5 * kl_divergence(p, &m) + 0.5 * kl_divergence(q, &m)
 }
 
 /// Cross-entropy H(P, Q) = -Σ p(x) log₂ q(x).
 pub fn cross_entropy(p: &[f64], q: &[f64]) -> f64 {
-    assert_eq!(p.len(), q.len());
+    if p.len() != q.len()
+        || !is_distribution(p.iter().copied())
+        || !is_distribution(q.iter().copied())
+    {
+        return f64::NAN;
+    }
     let mut h = 0.0;
     for (&pi, &qi) in p.iter().zip(q.iter()) {
         if pi > 0.0 {

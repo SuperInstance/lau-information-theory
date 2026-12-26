@@ -3,8 +3,10 @@
 use nalgebra::DMatrix;
 use serde::{Deserialize, Serialize};
 
-use crate::entropy::shannon_entropy;
+use crate::entropy::{is_distribution, shannon_entropy};
 use crate::mutual_info::mutual_information;
+
+const MAX_WORK: u128 = 1 << 30;
 
 /// Represents an agent in a communication system.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -88,9 +90,27 @@ pub fn information_bottleneck(
     n_clusters: usize,
     beta: f64,
     max_iterations: usize,
-) -> InformationBottleneckResult {
+) -> Result<InformationBottleneckResult, String> {
     let n_x = px.len();
     let n_y = py_given_x.nrows();
+    if !is_distribution(px.iter().copied())
+        || py_given_x.ncols() != n_x
+        || !py_given_x
+            .column_iter()
+            .all(|c| is_distribution(c.iter().copied()))
+    {
+        return Err("px and every column of py_given_x must be distributions".into());
+    }
+    if n_clusters == 0 || n_clusters > n_x {
+        return Err("n_clusters must be between 1 and the number of inputs".into());
+    }
+    if !(beta.is_finite() && beta >= 0.0) {
+        return Err("beta must be finite and non-negative".into());
+    }
+    let work = (n_clusters as u128) * (n_x as u128) * (n_y as u128) * (max_iterations as u128);
+    if work > MAX_WORK {
+        return Err("problem too large".into());
+    }
 
     // Initialize cluster assignments randomly-ish (uniform)
     let mut pt_given_x = DMatrix::zeros(n_clusters, n_x);
@@ -131,18 +151,24 @@ pub fn information_bottleneck(
                     for y in 0..n_y {
                         let pyx = py_given_x[(y, x)];
                         let pyt: f64 = py_given_t[(y, t)];
-                        if pyx > 0.0 && pyt > 0.0 {
-                            let ratio: f64 = pyx / pyt;
-                    kl += pyx * ratio.ln();
+                        if pyx > 0.0 {
+                            // Infinite when the cluster never gives this y.
+                            kl += pyx * (pyx / pyt).ln();
                         }
                     }
-                    log_probs[t] = pt[t].ln() - beta * kl;
+                    let penalty = if beta == 0.0 { 0.0 } else { beta * kl };
+                    log_probs[t] = pt[t].ln() - penalty;
                 }
             }
 
             // Log-sum-exp normalization
             let max_log = log_probs.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
-            if max_log > f64::NEG_INFINITY {
+            if max_log == f64::NEG_INFINITY {
+                // Only possible when px[x] = 0: fall back to the prior.
+                for t in 0..n_clusters {
+                    new_pt_given_x[(t, x)] = pt[t];
+                }
+            } else {
                 let sum: f64 = log_probs
                     .iter()
                     .map(|&lp| (lp - max_log).exp())
@@ -177,12 +203,12 @@ pub fn information_bottleneck(
         c
     };
 
-    InformationBottleneckResult {
+    Ok(InformationBottleneckResult {
         pt_given_x,
         pt,
         compression,
         beta,
-    }
+    })
 }
 
 /// Result of information bottleneck computation.
@@ -243,7 +269,7 @@ mod tests {
     fn test_information_bottleneck() {
         let px = vec![0.5, 0.5];
         let py_given_x = DMatrix::from_row_slice(2, 2, &[0.9, 0.1, 0.1, 0.9]);
-        let result = information_bottleneck(&px, &py_given_x, 2, 1.0, 50);
+        let result = information_bottleneck(&px, &py_given_x, 2, 1.0, 50).unwrap();
         assert!(result.compression >= 0.0);
     }
 }

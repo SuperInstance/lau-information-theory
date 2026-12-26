@@ -3,30 +3,57 @@
 use nalgebra::DMatrix;
 use serde::{Deserialize, Serialize};
 
-/// Compute Shannon entropy H(X) = -Σ p(x) log₂ p(x) for a discrete distribution.
-/// Returns 0 for empty or zero-probability distributions.
-pub fn shannon_entropy(probs: &[f64]) -> f64 {
-    if probs.is_empty() {
-        return 0.0;
+pub(crate) const SUM_TOLERANCE: f64 = 1e-6;
+
+/// Non-empty, finite, non-negative and summing to 1.
+pub(crate) fn is_distribution(values: impl Iterator<Item = f64>) -> bool {
+    let mut sum = 0.0;
+    for v in values {
+        if !(v.is_finite() && v >= 0.0) {
+            return false;
+        }
+        sum += v;
     }
-    let total: f64 = probs.iter().sum();
-    if total <= 0.0 {
-        return 0.0;
+    (sum - 1.0).abs() <= SUM_TOLERANCE
+}
+
+/// `marginal` is a distribution and equals the row (or column) sums of `joint`.
+pub(crate) fn marginal_matches(marginal: &[f64], joint: &DMatrix<f64>, rows: bool) -> bool {
+    let n = if rows { joint.nrows() } else { joint.ncols() };
+    marginal.len() == n
+        && is_distribution(marginal.iter().copied())
+        && is_distribution(joint.iter().copied())
+        && marginal.iter().enumerate().all(|(i, &m)| {
+            let sum: f64 = if rows {
+                joint.row(i).iter().sum()
+            } else {
+                joint.column(i).iter().sum()
+            };
+            (sum - m).abs() <= SUM_TOLERANCE
+        })
+}
+
+/// Compute Shannon entropy H(X) = -Σ p(x) log₂ p(x) for a discrete distribution.
+/// Returns NaN ("not known") unless `probs` is a distribution: not empty, every
+/// entry finite and non-negative, summing to 1 within 1e-6.
+pub fn shannon_entropy(probs: &[f64]) -> f64 {
+    if !is_distribution(probs.iter().copied()) {
+        return f64::NAN;
     }
     -probs
         .iter()
         .filter(|&&p| p > 0.0)
-        .map(|&p| {
-            let normalized = p / total;
-            normalized * normalized.log2()
-        })
+        .map(|&p| p * p.log2())
         .sum::<f64>()
 }
 
 /// Compute differential entropy h(X) = ∫ f(x) log₂ f(x) dx for a Gaussian distribution
 /// with the given variance.
 pub fn differential_entropy_gaussian(variance: f64) -> f64 {
-    if variance <= 0.0 {
+    if variance < 0.0 {
+        return f64::NAN;
+    }
+    if variance == 0.0 {
         return f64::NEG_INFINITY;
     }
     0.5 * (2.0 * std::f64::consts::PI * std::f64::consts::E * variance).log2()
@@ -34,7 +61,10 @@ pub fn differential_entropy_gaussian(variance: f64) -> f64 {
 
 /// Compute uniform differential entropy h(X) = log₂(b - a) over [a, b].
 pub fn differential_entropy_uniform(a: f64, b: f64) -> f64 {
-    if b <= a {
+    if b < a {
+        return f64::NAN;
+    }
+    if b == a {
         return f64::NEG_INFINITY;
     }
     (b - a).log2()
@@ -43,23 +73,22 @@ pub fn differential_entropy_uniform(a: f64, b: f64) -> f64 {
 /// Joint entropy H(X,Y) from a joint probability matrix.
 /// The matrix is organized with rows = X values, cols = Y values.
 pub fn joint_entropy(joint: &DMatrix<f64>) -> f64 {
-    let total: f64 = joint.iter().sum();
-    if total <= 0.0 {
-        return 0.0;
+    if !is_distribution(joint.iter().copied()) {
+        return f64::NAN;
     }
     -joint
         .iter()
         .filter(|&&p| p > 0.0)
-        .map(|&p| {
-            let n = p / total;
-            n * n.log2()
-        })
+        .map(|&p| p * p.log2())
         .sum::<f64>()
 }
 
 /// Conditional entropy H(Y|X) = H(X,Y) - H(X).
 /// Takes marginal of X and the joint distribution.
 pub fn conditional_entropy(marginal_x: &[f64], joint: &DMatrix<f64>) -> f64 {
+    if !marginal_matches(marginal_x, joint, true) {
+        return f64::NAN;
+    }
     joint_entropy(joint) - shannon_entropy(marginal_x)
 }
 
@@ -78,22 +107,10 @@ impl Default for EntropyConfig {
 
 /// Compute Shannon entropy with a custom log base.
 pub fn shannon_entropy_with_base(probs: &[f64], base: f64) -> f64 {
-    if probs.is_empty() {
-        return 0.0;
+    if !(base > 0.0 && base != 1.0 && base.is_finite()) {
+        return f64::NAN;
     }
-    let total: f64 = probs.iter().sum();
-    if total <= 0.0 {
-        return 0.0;
-    }
-    let log_base = base.log2();
-    -probs
-        .iter()
-        .filter(|&&p| p > 0.0)
-        .map(|&p| {
-            let n = p / total;
-            n * n.log2() / log_base
-        })
-        .sum::<f64>()
+    shannon_entropy(probs) / base.log2()
 }
 
 #[cfg(test)]
@@ -124,7 +141,7 @@ mod tests {
 
     #[test]
     fn test_empty_entropy() {
-        assert_relative_eq!(shannon_entropy(&[]), 0.0, epsilon = 1e-10);
+        assert!(shannon_entropy(&[]).is_nan());
     }
 
     #[test]

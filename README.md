@@ -13,9 +13,9 @@ A complete Shannon information theory library that implements the core mathemati
 - **Mutual information**: MI via entropy, MI via KL divergence, normalized variants, variation of information
 - **Channel capacity**: Discrete memoryless channels, Blahut-Arimoto algorithm, BSC, BEC
 - **Source coding**: Huffman coding, optimal code lengths, Kraft inequality verification
-- **Rate-distortion theory**: Blahut-Arimoto rate-distortion, distortion-rate function
+- **Rate-distortion theory**: closed forms for Bernoulli and Gaussian sources
 - **Information inequalities**: Fano's inequality, data processing inequality verification
-- **Agent communication**: Agent-to-agent channel analysis, information flow tracing
+- **Agent communication**: pairwise agent channel analysis, information bottleneck
 
 All functions work with probability distributions as `&[f64]` slices and joint distributions as `nalgebra::DMatrix<f64>`. Every type is serializable via serde.
 
@@ -23,13 +23,13 @@ All functions work with probability distributions as `&[f64]` slices and joint d
 
 Shannon's 1948 paper established that information is quantifiable. This crate makes those quantifiers composable: you can compute entropy, then mutual information from it, then channel capacity from that, and verify the theoretical inequalities that bind them together at each step.
 
-The library enforces mathematical consistency: Fano's inequality bounds the conditional entropy given an error probability, the data processing inequality shows that post-processing can only lose information, and the Kraft inequality guarantees prefix-free codes.
+Input that is not a probability distribution (empty, negative, NaN, not summing to 1, or marginals that disagree with the joint) gives NaN, an empty result, `false` or an error. It is not renormalised for you. The inequality checks compare numbers you supply; the data processing check does not test that your variables form a Markov chain.
 
 ## Install
 
 ```toml
 [dependencies]
-lau-information-theory = "0.1"
+lau-information-theory = "0.2"
 ```
 
 ### Dependencies
@@ -45,6 +45,7 @@ Dev dependency: **approx** 0.5 for test assertions.
 
 ```rust
 use lau_information_theory::*;
+use nalgebra::DMatrix;
 
 // Shannon entropy H(X) in bits
 let h = shannon_entropy(&[0.5, 0.5]); // 1.0 bit (fair coin)
@@ -67,6 +68,9 @@ let h_nats = shannon_entropy_with_base(&[0.5, 0.5], std::f64::consts::E);
 ### Mutual Information
 
 ```rust
+use lau_information_theory::*;
+use nalgebra::DMatrix;
+
 let px = &[0.5, 0.5];
 let py = &[0.5, 0.5];
 
@@ -86,6 +90,9 @@ println!("MI: {}, NMI: {}, VI: {}", result.mi, result.nmi, result.vi);
 ### Channel Capacity (Blahut-Arimoto)
 
 ```rust
+use lau_information_theory::*;
+use nalgebra::DMatrix;
+
 // Define a binary symmetric channel with flip probability 0.1
 let bsc = DiscreteMemorylessChannel::new(
     DMatrix::from_row_slice(2, 2, &[0.9, 0.1, 0.1, 0.9])
@@ -99,8 +106,11 @@ println!("BSC(0.1) capacity: {:.4} bits", capacity);
 ### Huffman Coding
 
 ```rust
+use lau_information_theory::*;
+use nalgebra::DMatrix;
+
 let probs = &[0.4, 0.3, 0.2, 0.1];
-let code = huffman_code(probs);
+let code = huffman_code(probs).unwrap();
 
 println!("Expected length: {:.2} bits", code.expected_length);
 println!("Entropy:         {:.2} bits", shannon_entropy(probs));
@@ -111,9 +121,12 @@ assert!(verify_source_coding_bound(probs, &code.lengths));
 ### Kraft Inequality
 
 ```rust
+use lau_information_theory::*;
+use nalgebra::DMatrix;
+
 // Verify that code lengths satisfy Kraft inequality: Σ 2^(-lᵢ) ≤ 1
 let lengths = &[1, 2, 3, 3];
-assert!(verify_kraft_inequality(lengths));
+assert!(verify_kraft_inequality(lengths).is_valid);
 ```
 
 ## API Reference
@@ -161,7 +174,7 @@ assert!(verify_kraft_inequality(lengths));
 | Function | Description |
 |----------|-------------|
 | `huffman_code(&[f64])` | Build optimal Huffman code → `HuffmanCode` |
-| `optimal_code_lengths(&[f64])` | Shannon-Fano lengths: ⌈−log₂ pᵢ⌉ |
+| `optimal_code_lengths(&[f64])` | Shannon code lengths: ⌈−log₂ pᵢ⌉ |
 | `expected_code_length(probs, lengths)` | E[L] = Σ pᵢ lᵢ |
 | `verify_source_coding_bound(probs, lengths)` | H(X) ≤ E[L] |
 
@@ -171,14 +184,13 @@ assert!(verify_kraft_inequality(lengths));
 |----------|-------------|
 | `verify_kraft_inequality(&[usize])` | Σ 2^(−lᵢ) ≤ 1 |
 | `kraft_sum(&[usize])` | Compute Σ 2^(−lᵢ) |
-| `kraft_mcmillan_theorem(probs, lengths)` | Verify complete prefix code conditions |
 
 ### Rate-Distortion (`rate_distortion` module)
 
 | Function | Description |
 |----------|-------------|
-| `blahut_arimoto_rate_distortion(…)` | Compute R(D) via Blahut-Arimoto |
-| `rate_distortion_function(probs, distortion, max_iter, tol)` | Theoretical R(D) curve |
+| `rate_distortion_bernoulli`, `rate_distortion_gaussian` | R(D) in closed form |
+| `distortion_rate_gaussian` | D(R) in closed form |
 
 ### Inequalities (`inequalities` module)
 
@@ -202,7 +214,7 @@ assert!(verify_kraft_inequality(lengths));
 
 ### Shannon Entropy
 
-```
+```text
 H(X) = −Σₓ p(x) log₂ p(x)  [bits]
 ```
 
@@ -210,7 +222,7 @@ Properties: H(X) ≥ 0, H(X) ≤ log₂ |X| (uniform maximizes), H(X,X) = H(X).
 
 ### Mutual Information
 
-```
+```text
 I(X;Y) = H(X) + H(Y) − H(X,Y) = D_KL(P_XY ‖ P_X × P_Y)
 ```
 
@@ -218,7 +230,7 @@ Range: 0 ≤ I(X;Y) ≤ min(H(X), H(Y)). Zero iff X ⊥ Y.
 
 ### Channel Capacity
 
-```
+```text
 C = max_{p(x)} I(X;Y)
 ```
 
@@ -228,14 +240,14 @@ For a BSC with flip probability p: C = 1 − H_b(p).
 
 For any prefix-free code with lengths l₁, …, lₙ:
 
-```
+```text
 H(X) ≤ E[L] < H(X) + 1    (Shannon's source coding theorem)
 Σ 2^(−lᵢ) ≤ 1              (Kraft inequality, necessary and sufficient)
 ```
 
 ### Fano's Inequality
 
-```
+```text
 H(X|Y) ≤ H_b(Pe) + Pe · log₂(|X| − 1)
 ```
 
@@ -245,7 +257,7 @@ Where Pe = P(Ĥ ≠ H) is the probability of estimation error and H_b(p) = −p 
 
 For a Markov chain X → Y → Z:
 
-```
+```text
 I(X;Z) ≤ I(X;Y)
 ```
 
