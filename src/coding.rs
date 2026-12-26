@@ -1,8 +1,8 @@
 //! Source coding: Huffman coding, optimal code lengths.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BinaryHeap;
 use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 
 use crate::entropy::is_distribution;
 
@@ -35,7 +35,10 @@ impl PartialOrd for HuffmanNode {
 impl Ord for HuffmanNode {
     fn cmp(&self, other: &Self) -> Ordering {
         // Reverse order for min-heap
-        other.prob.partial_cmp(&self.prob).unwrap_or(Ordering::Equal)
+        other
+            .prob
+            .partial_cmp(&self.prob)
+            .unwrap_or(Ordering::Equal)
     }
 }
 

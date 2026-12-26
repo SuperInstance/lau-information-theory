@@ -14,8 +14,7 @@ pub struct DistortionMatrix {
 /// Compute the rate-distortion function R(D) using the Blahut algorithm.
 /// This is a simplified implementation for a Bernoulli source with Hamming distortion.
 pub fn rate_distortion_bernoulli(source_prob: f64, max_distortion: f64) -> f64 {
-    if !(0.0..=1.0).contains(&source_prob) || max_distortion.is_nan()
-        || max_distortion < 0.0 {
+    if !(0.0..=1.0).contains(&source_prob) || max_distortion.is_nan() || max_distortion < 0.0 {
         return f64::NAN;
     }
     // For a Bernoulli(p) source with Hamming distortion:

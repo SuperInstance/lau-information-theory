@@ -63,12 +63,12 @@ pub struct InformationFlowAnalysis {
 }
 
 /// Analyze information flow between two agents.
-pub fn analyze_agent_pair(
-    sender: &Agent,
-    receiver: &Agent,
-    joint: &DMatrix<f64>,
-) -> AgentChannel {
-    let mi = mutual_information(&sender.state_distribution, &receiver.state_distribution, joint);
+pub fn analyze_agent_pair(sender: &Agent, receiver: &Agent, joint: &DMatrix<f64>) -> AgentChannel {
+    let mi = mutual_information(
+        &sender.state_distribution,
+        &receiver.state_distribution,
+        joint,
+    );
     let min_h = sender.entropy().min(receiver.entropy());
     let efficiency = if min_h > 0.0 { mi / min_h } else { 0.0 };
 
@@ -169,10 +169,7 @@ pub fn information_bottleneck(
                     new_pt_given_x[(t, x)] = pt[t];
                 }
             } else {
-                let sum: f64 = log_probs
-                    .iter()
-                    .map(|&lp| (lp - max_log).exp())
-                    .sum();
+                let sum: f64 = log_probs.iter().map(|&lp| (lp - max_log).exp()).sum();
                 for t in 0..n_clusters {
                     new_pt_given_x[(t, x)] = (log_probs[t] - max_log).exp() / sum;
                 }

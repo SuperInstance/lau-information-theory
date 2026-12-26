@@ -31,10 +31,7 @@ fn binary_entropy_func(p: f64) -> f64 {
 
 /// Verify Fano's inequality for a given joint distribution.
 /// Returns (H(X|Y), Fano bound, is_satisfied).
-pub fn verify_fano_inequality(
-    marginal_x: &[f64],
-    joint_xy: &DMatrix<f64>,
-) -> FanoResult {
+pub fn verify_fano_inequality(marginal_x: &[f64], joint_xy: &DMatrix<f64>) -> FanoResult {
     if !marginal_matches(marginal_x, joint_xy, true) {
         return FanoResult {
             conditional_entropy: f64::NAN,

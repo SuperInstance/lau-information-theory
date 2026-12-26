@@ -38,9 +38,7 @@ impl DiscreteMemorylessChannel {
     /// Compute mutual information I(X;Y) for input distribution p_x.
     fn is_valid(&self) -> bool {
         let t = &self.transition;
-        !t.is_empty()
-            && t.column_iter()
-                .all(|c| is_distribution(c.iter().copied()))
+        !t.is_empty() && t.column_iter().all(|c| is_distribution(c.iter().copied()))
     }
 
     pub fn mutual_info_for_input(&self, p_x: &[f64]) -> f64 {
@@ -136,11 +134,7 @@ impl DiscreteMemorylessChannel {
 /// Binary symmetric channel with crossover probability p.
 pub fn bsc_channel(crossover_prob: f64) -> DiscreteMemorylessChannel {
     let q = 1.0 - crossover_prob;
-    let transition = DMatrix::from_row_slice(
-        2,
-        2,
-        &[q, crossover_prob, crossover_prob, q],
-    );
+    let transition = DMatrix::from_row_slice(2, 2, &[q, crossover_prob, crossover_prob, q]);
     DiscreteMemorylessChannel { transition }
 }
 
@@ -166,7 +160,7 @@ pub fn bec_channel(erasure_prob: f64) -> DiscreteMemorylessChannel {
         &[
             q, 0.0, // output 0
             0.0, q, // output 1
-            e, e,   // output e (erasure)
+            e, e, // output e (erasure)
         ],
     );
     DiscreteMemorylessChannel { transition }
