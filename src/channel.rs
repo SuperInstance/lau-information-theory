@@ -37,9 +37,9 @@ impl DiscreteMemorylessChannel {
 
         // Compute output distribution
         let mut p_y = vec![0.0; n_outputs];
-        for y in 0..n_outputs {
-            for x in 0..n_inputs {
-                p_y[y] += self.transition[(y, x)] * p_x[x];
+        for (y, p_y_val) in p_y.iter_mut().enumerate().take(n_outputs) {
+            for (x, p_x_val) in p_x.iter().enumerate().take(n_inputs) {
+                *p_y_val += self.transition[(y, x)] * p_x_val;
             }
         }
 
@@ -48,11 +48,11 @@ impl DiscreteMemorylessChannel {
 
         // H(Y|X) = Σ p(x) H(Y|X=x)
         let mut h_y_given_x = 0.0;
-        for x in 0..n_inputs {
-            if p_x[x] > 0.0 {
+        for (x, p_x_val) in p_x.iter().enumerate().take(n_inputs) {
+            if *p_x_val > 0.0 {
                 let cond_probs: Vec<f64> =
                     (0..n_outputs).map(|y| self.transition[(y, x)]).collect();
-                h_y_given_x += p_x[x] * shannon_entropy(&cond_probs);
+                h_y_given_x += *p_x_val * shannon_entropy(&cond_probs);
             }
         }
 
@@ -68,22 +68,22 @@ impl DiscreteMemorylessChannel {
         for _ in 0..max_iterations {
             // Compute output distribution
             let mut p_y = vec![0.0; self.transition.nrows()];
-            for y in 0..self.transition.nrows() {
-                for x in 0..n {
-                    p_y[y] += self.transition[(y, x)] * q[x];
+            for (y, p_y_val) in p_y.iter_mut().enumerate().take(self.transition.nrows()) {
+                for (x, q_val) in q.iter().enumerate().take(n) {
+                    *p_y_val += self.transition[(y, x)] * q_val;
                 }
             }
 
             // Compute c(x) = exp(Σ_y P(y|x) log(P(y|x)/p(y)))
             let mut c = vec![0.0; n];
-            for x in 0..n {
-                for y in 0..self.transition.nrows() {
+            for (x, c_val) in c.iter_mut().enumerate().take(n) {
+                for (y, p_y_val) in p_y.iter().enumerate().take(self.transition.nrows()) {
                     let pyx = self.transition[(y, x)];
-                    if pyx > 0.0 && p_y[y] > 0.0 {
-                        c[x] += pyx * (pyx / p_y[y]).log2();
+                    if pyx > 0.0 && *p_y_val > 0.0 {
+                        *c_val += pyx * (pyx / *p_y_val).log2();
                     }
                 }
-                c[x] = 2.0_f64.powf(c[x]);
+                *c_val = 2.0_f64.powf(*c_val);
             }
 
             // Update q
