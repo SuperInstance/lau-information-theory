@@ -23,7 +23,11 @@ pub fn kl_divergence(p: &[f64], q: &[f64]) -> f64 {
 /// where M = 0.5*(P+Q). Always finite and symmetric.
 pub fn js_divergence(p: &[f64], q: &[f64]) -> f64 {
     assert_eq!(p.len(), q.len());
-    let m: Vec<f64> = p.iter().zip(q.iter()).map(|(&pi, &qi)| 0.5 * (pi + qi)).collect();
+    let m: Vec<f64> = p
+        .iter()
+        .zip(q.iter())
+        .map(|(&pi, &qi)| 0.5 * (pi + qi))
+        .collect();
     0.5 * kl_divergence(p, &m) + 0.5 * kl_divergence(q, &m)
 }
 
@@ -45,7 +49,7 @@ pub fn cross_entropy(p: &[f64], q: &[f64]) -> f64 {
 /// Relative entropy matrix for all pairs of distributions (rows of the matrix).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DivergenceMatrix {
-    /// D[i][j] = D_KL(P_i || P_j)
+    /// D\[i\]\[j\] = D_KL(P_i || P_j)
     pub values: DMatrix<f64>,
 }
 

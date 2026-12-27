@@ -61,12 +61,12 @@ pub struct InformationFlowAnalysis {
 }
 
 /// Analyze information flow between two agents.
-pub fn analyze_agent_pair(
-    sender: &Agent,
-    receiver: &Agent,
-    joint: &DMatrix<f64>,
-) -> AgentChannel {
-    let mi = mutual_information(&sender.state_distribution, &receiver.state_distribution, joint);
+pub fn analyze_agent_pair(sender: &Agent, receiver: &Agent, joint: &DMatrix<f64>) -> AgentChannel {
+    let mi = mutual_information(
+        &sender.state_distribution,
+        &receiver.state_distribution,
+        joint,
+    );
     let min_h = sender.entropy().min(receiver.entropy());
     let efficiency = if min_h > 0.0 { mi / min_h } else { 0.0 };
 
@@ -133,7 +133,7 @@ pub fn information_bottleneck(
                         let pyt: f64 = py_given_t[(y, t)];
                         if pyx > 0.0 && pyt > 0.0 {
                             let ratio: f64 = pyx / pyt;
-                    kl += pyx * ratio.ln();
+                            kl += pyx * ratio.ln();
                         }
                     }
                     log_probs[t] = pt[t].ln() - beta * kl;
@@ -143,10 +143,7 @@ pub fn information_bottleneck(
             // Log-sum-exp normalization
             let max_log = log_probs.iter().cloned().fold(f64::NEG_INFINITY, f64::max);
             if max_log > f64::NEG_INFINITY {
-                let sum: f64 = log_probs
-                    .iter()
-                    .map(|&lp| (lp - max_log).exp())
-                    .sum();
+                let sum: f64 = log_probs.iter().map(|&lp| (lp - max_log).exp()).sum();
                 for t in 0..n_clusters {
                     new_pt_given_x[(t, x)] = (log_probs[t] - max_log).exp() / sum;
                 }

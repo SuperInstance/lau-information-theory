@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::entropy::shannon_entropy;
 
 /// A discrete memoryless channel defined by a transition matrix.
-/// channel_matrix[y][x] = P(Y=y | X=x), i.e., columns sum to 1.
+/// channel_matrix\[y\]\[x\] = P(Y=y | X=x), i.e., columns sum to 1.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DiscreteMemorylessChannel {
     /// Transition probability matrix. Rows = output symbols, cols = input symbols.
@@ -115,11 +115,7 @@ impl DiscreteMemorylessChannel {
 /// Binary symmetric channel with crossover probability p.
 pub fn bsc_channel(crossover_prob: f64) -> DiscreteMemorylessChannel {
     let q = 1.0 - crossover_prob;
-    let transition = DMatrix::from_row_slice(
-        2,
-        2,
-        &[q, crossover_prob, crossover_prob, q],
-    );
+    let transition = DMatrix::from_row_slice(2, 2, &[q, crossover_prob, crossover_prob, q]);
     DiscreteMemorylessChannel { transition }
 }
 
@@ -145,7 +141,7 @@ pub fn bec_channel(erasure_prob: f64) -> DiscreteMemorylessChannel {
         &[
             q, 0.0, // output 0
             0.0, q, // output 1
-            e, e,   // output e (erasure)
+            e, e, // output e (erasure)
         ],
     );
     DiscreteMemorylessChannel { transition }
@@ -183,7 +179,7 @@ mod tests {
         // Capacity should be in [0, 1] for crossover in [0, 0.5]
         for p in [0.0, 0.1, 0.2, 0.3, 0.4, 0.5] {
             let c = bsc_capacity(p);
-            assert!(c >= -1e-10 && c <= 1.0 + 1e-10, "p={}: c={}", p, c);
+            assert!((-1e-10..=1.0 + 1e-10).contains(&c), "p={}: c={}", p, c);
         }
     }
 

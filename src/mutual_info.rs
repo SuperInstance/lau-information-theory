@@ -109,11 +109,7 @@ mod tests {
         let px = &[0.5, 0.5];
         let py = &[0.5, 0.5];
         let joint = DMatrix::from_row_slice(2, 2, &[0.25, 0.25, 0.25, 0.25]);
-        assert_relative_eq!(
-            mutual_information(px, py, &joint),
-            0.0,
-            epsilon = 1e-10
-        );
+        assert_relative_eq!(mutual_information(px, py, &joint), 0.0, epsilon = 1e-10);
     }
 
     #[test]

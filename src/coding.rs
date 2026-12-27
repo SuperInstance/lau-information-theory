@@ -1,8 +1,8 @@
 //! Source coding: Huffman coding, optimal code lengths.
 
 use serde::{Deserialize, Serialize};
-use std::collections::BinaryHeap;
 use std::cmp::Ordering;
+use std::collections::BinaryHeap;
 
 /// A Huffman code tree node.
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -33,7 +33,10 @@ impl PartialOrd for HuffmanNode {
 impl Ord for HuffmanNode {
     fn cmp(&self, other: &Self) -> Ordering {
         // Reverse order for min-heap
-        other.prob.partial_cmp(&self.prob).unwrap_or(Ordering::Equal)
+        other
+            .prob
+            .partial_cmp(&self.prob)
+            .unwrap_or(Ordering::Equal)
     }
 }
 
@@ -159,7 +162,7 @@ pub fn expected_code_length(probs: &[f64], lengths: &[usize]) -> f64 {
 }
 
 /// Shannon's source coding theorem: expected length ≥ H(X).
-/// Verify that H(X) ≤ E[L] < H(X) + 1 for a prefix code.
+/// Verify that H(X) ≤ E\[L\] < H(X) + 1 for a prefix code.
 pub fn verify_source_coding_bound(probs: &[f64], lengths: &[usize]) -> bool {
     let h = crate::entropy::shannon_entropy(probs);
     let el = expected_code_length(probs, lengths);
@@ -192,7 +195,7 @@ mod tests {
 
     #[test]
     fn test_huffman_optimality() {
-        // E[L] should be close to H(X)
+        // E\[L\] should be close to H(X)
         let probs = &[0.4, 0.3, 0.2, 0.1];
         let code = huffman_code(probs);
         let h = shannon_entropy(probs);
@@ -238,7 +241,7 @@ mod tests {
 
     #[test]
     fn test_expected_length_entropy_gap() {
-        // E[L] - H(X) < 1 for Huffman
+        // E\[L\] - H(X) < 1 for Huffman
         let probs = &[0.05, 0.1, 0.15, 0.2, 0.25, 0.25];
         let code = huffman_code(probs);
         let h = shannon_entropy(probs);

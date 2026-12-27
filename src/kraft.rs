@@ -43,7 +43,12 @@ pub fn kraft_optimal_lengths(probs: &[f64]) -> Vec<usize> {
     // Verify Kraft holds; if sum > 1, increase longest codes
     while kraft_sum(&lengths) > 1.0 + 1e-10 {
         // Find the longest code and increase it
-        if let Some(idx) = lengths.iter().enumerate().max_by_key(|&(_, &l)| l).map(|(i, _)| i) {
+        if let Some(idx) = lengths
+            .iter()
+            .enumerate()
+            .max_by_key(|&(_, &l)| l)
+            .map(|(i, _)| i)
+        {
             lengths[idx] += 1;
         }
     }

@@ -1,6 +1,8 @@
 [package]
+readme = "README.md"
+documentation = "https://docs.rs/lau-information-theory"
 name = "lau-information-theory"
-version = "0.1.0"
+version = "0.1.1"
 edition = "2021"
 license = "MIT"
 description = "Shannon information theory: entropy, mutual information, channel capacity, source coding, and agent communication analysis"

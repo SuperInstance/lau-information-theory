@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::entropy::shannon_entropy;
 
-/// A distortion matrix D where D[i][j] is the distortion when symbol i is reproduced as j.
+/// A distortion matrix D where D\[i\]\[j\] is the distortion when symbol i is reproduced as j.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DistortionMatrix {
     pub values: DMatrix<f64>,
