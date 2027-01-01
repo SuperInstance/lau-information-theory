@@ -1,10 +1,6 @@
-//! # lau-information-theory
-//!
-//! Shannon information theory: entropy, mutual information, channel capacity,
-//! source coding, and agent communication analysis.
-
+#![doc = include_str!("../README.md")]
+#![forbid(unsafe_code)]
 #![allow(clippy::needless_range_loop)] // matrix code indexes by row and column
-
 pub mod agent;
 pub mod channel;
 pub mod coding;
@@ -24,7 +20,3 @@ pub use inequalities::*;
 pub use kraft::*;
 pub use mutual_info::*;
 pub use rate_distortion::*;
-
-#[cfg(doctest)]
-#[doc = include_str!("../README.md")]
-pub struct ReadmeDoctests;

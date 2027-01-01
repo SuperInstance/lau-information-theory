@@ -1,4 +1,5 @@
 [package]
+documentation = "https://docs.rs/lau-information-theory"
 name = "lau-information-theory"
 version = "0.2.0"
 edition = "2021"

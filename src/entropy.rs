@@ -47,7 +47,7 @@ pub fn shannon_entropy(probs: &[f64]) -> f64 {
         .sum::<f64>()
 }
 
-/// Compute differential entropy h(X) = ∫ f(x) log₂ f(x) dx for a Gaussian distribution
+/// Compute differential entropy h(X) = -∫ f(x) log₂ f(x) dx for a Gaussian distribution
 /// with the given variance.
 pub fn differential_entropy_gaussian(variance: f64) -> f64 {
     if variance < 0.0 {
@@ -59,7 +59,7 @@ pub fn differential_entropy_gaussian(variance: f64) -> f64 {
     0.5 * (2.0 * std::f64::consts::PI * std::f64::consts::E * variance).log2()
 }
 
-/// Compute uniform differential entropy h(X) = log₂(b - a) over [a, b].
+/// Compute uniform differential entropy h(X) = log₂(b - a) over \[a, b\].
 pub fn differential_entropy_uniform(a: f64, b: f64) -> f64 {
     if b < a {
         return f64::NAN;

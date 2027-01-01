@@ -66,7 +66,7 @@ pub fn cross_entropy(p: &[f64], q: &[f64]) -> f64 {
 /// Relative entropy matrix for all pairs of distributions (rows of the matrix).
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct DivergenceMatrix {
-    /// D[i][j] = D_KL(P_i || P_j)
+    /// D\[i\]\[j\] = D_KL(P_i || P_j)
     pub values: DMatrix<f64>,
 }
 
