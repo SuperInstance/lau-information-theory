@@ -3,13 +3,16 @@
 use nalgebra::DMatrix;
 use serde::{Deserialize, Serialize};
 
-use crate::entropy::{conditional_entropy, shannon_entropy};
+use crate::entropy::{joint_entropy, marginal_matches, shannon_entropy};
 use crate::mutual_info::mutual_information;
 
 /// Fano's inequality: H(X|Y) ≤ H_b(Pe) + Pe * log₂(|X| - 1)
 /// where Pe is the probability of error in estimating X from Y.
 /// Returns the Fano bound.
 pub fn fano_inequality(error_prob: f64, alphabet_size: usize) -> f64 {
+    if !(0.0..=1.0).contains(&error_prob) || alphabet_size == 0 {
+        return f64::NAN;
+    }
     if alphabet_size <= 1 {
         return 0.0;
     }
@@ -29,32 +32,29 @@ fn binary_entropy_func(p: f64) -> f64 {
 /// Verify Fano's inequality for a given joint distribution.
 /// Returns (H(X|Y), Fano bound, is_satisfied).
 pub fn verify_fano_inequality(marginal_x: &[f64], joint_xy: &DMatrix<f64>) -> FanoResult {
-    let h_x_given_y = conditional_entropy(marginal_x, joint_xy);
-
-    // Compute minimum error probability: Pe = 1 - max_x P(x|y) marginalized
-    let _n_x = joint_xy.nrows();
-    let n_y = joint_xy.ncols();
-    let mut pe = 1.0;
-    for j in 0..n_y {
-        let col_sum: f64 = joint_xy.column(j).iter().sum();
-        if col_sum > 0.0 {
-            let max_prob = joint_xy
-                .column(j)
-                .iter()
-                .cloned()
-                .fold(f64::NEG_INFINITY, f64::max);
-            pe -= col_sum * max_prob;
-        }
+    if !marginal_matches(marginal_x, joint_xy, true) {
+        return FanoResult {
+            conditional_entropy: f64::NAN,
+            error_probability: f64::NAN,
+            fano_bound: f64::NAN,
+            is_satisfied: false,
+        };
     }
+    // H(X|Y) = H(X,Y) - H(Y), with X on the rows and Y on the columns.
+    let p_y: Vec<f64> = joint_xy.column_iter().map(|c| c.sum()).collect();
+    let h_x_given_y = (joint_entropy(joint_xy) - shannon_entropy(&p_y)).max(0.0);
 
-    let alphabet_size = marginal_x.len();
-    let fano_bound = fano_inequality(pe, alphabet_size);
+    // The best guess of X from Y = y is right with probability max_x p(x, y).
+    let correct: f64 = joint_xy.column_iter().map(|c| c.max()).sum();
+    let pe = (1.0 - correct).clamp(0.0, 1.0);
+
+    let fano_bound = fano_inequality(pe, marginal_x.len());
 
     FanoResult {
         conditional_entropy: h_x_given_y,
         error_probability: pe,
         fano_bound,
-        is_satisfied: h_x_given_y <= fano_bound + 1e-10,
+        is_satisfied: h_x_given_y <= fano_bound + 1e-6,
     }
 }
 

@@ -9,7 +9,7 @@ probability vectors or matrices the caller supplies.
 
 ```toml
 [dependencies]
-lau-information-theory = "0.1.1"
+lau-information-theory = "0.2"
 ```
 
 ## Why it exists
@@ -35,20 +35,21 @@ All logarithms are base 2 (bits) unless a base argument says otherwise.
 $0\log 0 := 0$ throughout.
 
 - **Entropy** $H(X) = -\sum p_i \log_2 p_i$. `shannon_entropy`
-  *renormalises* its input by the sum of entries: `&[2.0, 2.0]` has
-  entropy 1 bit. Negative entries are excluded from the sum of terms
-  but included in the normalising total — pass genuine probabilities.
-  Empty or non-positive-total input returns 0. Differential entropy:
+  returns NaN ("not known") unless its input is a genuine
+  distribution: non-empty, every entry finite and non-negative, summing
+  to 1 within 1e-6. `&[2.0, 2.0]` is not a probability vector and
+  answers NaN — inputs are never silently renormalised. Differential entropy:
   Gaussian $h = \tfrac12\log_2(2\pi e\sigma^2)$, uniform
-  $h = \log_2(b-a)$; both can be negative, and return $-\infty$ for
-  degenerate parameters. (An earlier doc comment dropped the minus sign
+  $h = \log_2(b-a)$; both can be negative; out-of-domain
+  parameters (negative variance, $b < a$) return NaN and degenerate
+  ones (zero variance, $b = a$) return $-\infty$. (An earlier doc comment dropped the minus sign
   in $h = -\int f\log f$; the code was right, the comment is fixed.)
 - **Divergences** $D(P\|Q) = \sum p_i\log_2(p_i/q_i)$,
   cross-entropy $H(P,Q) = -\sum p_i \log_2 q_i$, Jensen–Shannon
-  $\tfrac12 D(P\|M) + \tfrac12 D(Q\|M)$, $M=(P+Q)/2$. These do **not**
-  renormalise: Gibbs' inequality $D \ge 0$ and the JS bound
-  $\le 1$ bit hold only for normalised $P, Q$. $D = +\infty$ when
-  $q_i = 0 < p_i$. Length mismatch **panics** (assert).
+  $\tfrac12 D(P\|M) + \tfrac12 D(Q\|M)$, $M=(P+Q)/2$. Gibbs' inequality $D \ge 0$ and the JS
+  bound $\le 1$ bit hold only for normalised $P, Q$. $D = +\infty$
+  when $q_i = 0 < p_i$. Non-distribution entries, differing lengths
+  and non-finite values answer NaN rather than panicking.
 - **Mutual information** $I(X;Y) = \sum_{x,y} p(x,y)\log_2
   \frac{p(x,y)}{p(x)p(y)}$ from marginals and a joint `DMatrix`
   (rows = X, cols = Y), plus normalised variants and variation of
@@ -68,10 +69,12 @@ $0\log 0 := 0$ throughout.
   (min-heap merge of the two lightest nodes) and returns codes, lengths,
   and expected length. For a normalised distribution with at least two
   symbols, $H(X) \le E\[L] < H(X)+1$; a single symbol gets the empty
-  codeword, length 0. Empty input panics. Zero-probability symbols
+  codeword, length 0. Empty, oversize (`MAX_SYMBOLS`) or
+  non-distribution input returns `Err`. Zero-probability symbols
   still receive codewords. `kraft_sum`/`verify_kraft_inequality`
   evaluate $\sum 2^{-l_i} \le 1$; `kraft_optimal_lengths` gives
-  $\lceil -\log_2 p_i \rceil$ lengths.
+  $\lceil -\log_2 p_i \rceil$ lengths, and an empty
+  vector for input that is not a distribution.
 - **Rate–distortion** (closed forms, despite an earlier comment naming
   the Blahut algorithm): Bernoulli($p$) with Hamming distortion,
   $R(D) = H_2(p) - H_2(D)$ for $D < \min(p, 1-p)$, else 0; Gaussian
@@ -97,7 +100,7 @@ use lau_information_theory::*;
 
 let p = [0.5, 0.25, 0.125, 0.125];
 assert_eq!(shannon_entropy(&p), 1.75);
-let code = huffman_code(&p);
+let code = huffman_code(&p).unwrap();
 assert_eq!(code.expected_length, 1.75);
 assert!(verify_source_coding_bound(&p, &code.lengths));
 assert!((bsc_capacity(0.11) - 0.500084041835472).abs() < 1e-12);
@@ -114,9 +117,11 @@ Modules mirror the theory: `entropy`, `divergence`, `mutual_info`,
 `channel`, `coding`, `kraft`, `rate_distortion`, `inequalities`,
 `agent`; all items are re-exported at the crate root. Signatures take
 `&[f64]` probability slices and `&nalgebra::DMatrix<f64>` joints.
-Failure modes: length-mismatch and empty-Huffman **panics** (asserts);
-`DiscreteMemorylessChannel::new` returns `Err(String)`; everything else
-returns `f64` with the sentinel/infinity conventions above. Costs are
+Failure modes: bad input is refused — entropy-family and
+divergence functions answer NaN on non-distribution or mismatched
+input, `huffman_code` and `DiscreteMemorylessChannel::new` return
+`Result<_, String>`; the remaining `f64` results follow the
+sentinel/infinity conventions above. Costs are
 linear in alphabet size, except capacity at
 O(iterations × inputs × outputs) and Huffman at O(n log n).
 
@@ -127,10 +132,11 @@ O(iterations × inputs × outputs) and Huffman at O(n log n).
 - No estimation from samples: entropy of an empirical distribution is
   biased downward, and this crate will happily compute it without
   warning.
-- Renormalisation is inconsistent by design history: entropy
-  renormalises, divergences do not. Stated in Theory; check your inputs.
+- Nothing renormalises: every entry point checks its inputs and
+  answers NaN/`Err` for non-distributions rather than guessing.
 - Blahut–Arimoto non-convergence is silent (see Theory).
-- Panics on length mismatch instead of returning errors.
+- The inequality checks compare numbers you supply; they prove
+  nothing about the system the numbers came from.
 
 ## Not this? Look next
 
@@ -155,8 +161,8 @@ summaries feeding histograms). Handoff types: `&[f64]` distributions,
 
 ## Help improve / expand
 
-- Checked variants (`try_kl_divergence` etc.) returning errors instead
-  of panicking on length mismatch; additive only.
+- `Result`-typed variants (`try_kl_divergence` etc.) instead of the
+  NaN sentinel; additive only.
 - Report Blahut–Arimoto convergence (iterations used, final delta) in a
   new return type; `capacity` keeps its signature.
 - A normalised distribution violating $H \le E\[L] < H+1$ under

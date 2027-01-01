@@ -3,11 +3,14 @@
 use nalgebra::DMatrix;
 use serde::{Deserialize, Serialize};
 
-use crate::entropy::{joint_entropy, shannon_entropy};
+use crate::entropy::{joint_entropy, marginal_matches, shannon_entropy};
 
 /// Compute mutual information I(X;Y) = H(X) + H(Y) - H(X,Y).
 /// Takes marginals and joint distribution.
 pub fn mutual_information(marginal_x: &[f64], marginal_y: &[f64], joint: &DMatrix<f64>) -> f64 {
+    if !marginal_matches(marginal_x, joint, true) || !marginal_matches(marginal_y, joint, false) {
+        return f64::NAN;
+    }
     let hx = shannon_entropy(marginal_x);
     let hy = shannon_entropy(marginal_y);
     let hxy = joint_entropy(joint);
@@ -16,6 +19,9 @@ pub fn mutual_information(marginal_x: &[f64], marginal_y: &[f64], joint: &DMatri
 
 /// Mutual information via KL divergence: I(X;Y) = D_KL(P_XY || P_X × P_Y).
 pub fn mutual_information_kl(marginal_x: &[f64], marginal_y: &[f64], joint: &DMatrix<f64>) -> f64 {
+    if !marginal_matches(marginal_x, joint, true) || !marginal_matches(marginal_y, joint, false) {
+        return f64::NAN;
+    }
     let mut mi = 0.0;
     for i in 0..joint.nrows() {
         for j in 0..joint.ncols() {
@@ -38,6 +44,9 @@ pub fn normalized_mutual_information_x(
     marginal_y: &[f64],
     joint: &DMatrix<f64>,
 ) -> f64 {
+    if !marginal_matches(marginal_x, joint, true) || !marginal_matches(marginal_y, joint, false) {
+        return f64::NAN;
+    }
     let hx = shannon_entropy(marginal_x);
     if hx == 0.0 {
         return 0.0;
@@ -51,6 +60,9 @@ pub fn normalized_mutual_information_sqrt(
     marginal_y: &[f64],
     joint: &DMatrix<f64>,
 ) -> f64 {
+    if !marginal_matches(marginal_x, joint, true) || !marginal_matches(marginal_y, joint, false) {
+        return f64::NAN;
+    }
     let hx = shannon_entropy(marginal_x);
     let hy = shannon_entropy(marginal_y);
     let denom = (hx * hy).sqrt();
@@ -66,6 +78,9 @@ pub fn variation_of_information(
     marginal_y: &[f64],
     joint: &DMatrix<f64>,
 ) -> f64 {
+    if !marginal_matches(marginal_x, joint, true) || !marginal_matches(marginal_y, joint, false) {
+        return f64::NAN;
+    }
     let hxy = joint_entropy(joint);
     let hx = shannon_entropy(marginal_x);
     let hy = shannon_entropy(marginal_y);
@@ -90,7 +105,9 @@ pub fn analyze_mutual_information(
     let mi = mutual_information(marginal_x, marginal_y, joint);
     let hx = shannon_entropy(marginal_x);
     let hy = shannon_entropy(marginal_y);
-    let nmi = if (hx * hy).sqrt() > 0.0 {
+    let nmi = if mi.is_nan() {
+        f64::NAN
+    } else if (hx * hy).sqrt() > 0.0 {
         mi / (hx * hy).sqrt()
     } else {
         0.0

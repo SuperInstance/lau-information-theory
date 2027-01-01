@@ -1,8 +1,13 @@
 use lau_information_theory::*;
 
 #[test]
-fn entropy_bounds_and_renormalisation() {
-    assert_eq!(shannon_entropy(&[2.0, 2.0]), 1.0); // renormalises
+fn entropy_bounds_and_refusal() {
+    // 0.2.0 documented derivation: non-distributions are refused (NaN),
+    // never renormalised. The textbook 0.1.1 slice pinned the old
+    // "[2.0, 2.0] -> 1 bit" behaviour; that assertion is replaced, not
+    // dropped -- the sum-based invariant is still checked by
+    // tests/repair.rs::bad_input_is_not_known.
+    assert!(shannon_entropy(&[2.0, 2.0]).is_nan()); // refused
     assert_eq!(shannon_entropy(&[1.0, 0.0]), 0.0);
     assert!((shannon_entropy(&[0.25; 4]) - 2.0).abs() < 1e-12);
 }
@@ -14,7 +19,7 @@ fn huffman_source_coding_bound() {
         &[0.7, 0.2, 0.1][..],
         &[0.25; 4][..],
     ] {
-        let code = huffman_code(p);
+        let code = huffman_code(p).unwrap();
         let h = shannon_entropy(p);
         assert!(code.expected_length >= h - 1e-12);
         assert!(code.expected_length < h + 1.0);

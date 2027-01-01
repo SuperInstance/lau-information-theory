@@ -1,12 +1,13 @@
 [package]
-readme = "README.md"
 documentation = "https://docs.rs/lau-information-theory"
 name = "lau-information-theory"
-version = "0.1.1"
+version = "0.2.0"
 edition = "2021"
 license = "MIT"
 description = "Shannon information theory: entropy, mutual information, channel capacity, source coding, and agent communication analysis"
 repository = "https://github.com/SuperInstance/lau-information-theory"
+readme = "README.md"
+exclude = ["AGENT.md", "memory/"]
 
 [dependencies]
 serde = { version = "1", features = ["derive"] }

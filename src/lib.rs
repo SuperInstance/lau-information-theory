@@ -1,5 +1,6 @@
 #![doc = include_str!("../README.md")]
 #![forbid(unsafe_code)]
+#![allow(clippy::needless_range_loop)] // matrix code indexes by row and column
 pub mod agent;
 pub mod channel;
 pub mod coding;
